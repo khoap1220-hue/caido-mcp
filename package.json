@@ -1,0 +1,71 @@
+{
+  "name": "caido-mcp",
+  "version": "0.1.0",
+  "mcpName": "io.github.khoap1220-hue/caido-mcp",
+  "description": "Model Context Protocol (MCP) server for Caido — HTTPQL traffic search, scopes, projects, filter presets, and security findings",
+  "license": "MIT",
+  "author": "Khoa Phan <khoap1220@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khoap1220-hue/caido-mcp.git"
+  },
+  "homepage": "https://github.com/khoap1220-hue/caido-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/khoap1220-hue/caido-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "caido",
+    "appsec",
+    "httpql",
+    "security",
+    "claude",
+    "cursor",
+    "n8n",
+    "ai-agents"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "caido-mcp": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "server.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "test": "vitest run",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm run build && npm test"
+  },
+  "dependencies": {
+    "@caido/server-auth": "^0.2.3",
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^22.10.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "eslint": "^10.0.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
