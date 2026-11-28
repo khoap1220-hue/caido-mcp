@@ -1,5 +1,8 @@
 # caido-mcp
 
+[![khoap1220-hue/caido-mcp MCP server](https://glama.ai/mcp/servers/khoap1220-hue/caido-mcp/badges/score.svg)](https://glama.ai/mcp/servers/khoap1220-hue/caido-mcp)
+[![MCPRush Grade-A](https://img.shields.io/badge/MCPRush-Grade--A%20Profile-2563eb)](https://mcprush.com/khoap1220-hue)
+
 Model Context Protocol (MCP) server for [Caido](https://caido.io) (`GET /health` + `POST /graphql`). Connect Claude Desktop, Cursor, Cline / VS Code, Windsurf, or n8n to your local or remote Caido instance to query captured HTTP traffic with **HTTPQL**, inspect raw request/response pairs, manage project scopes, and record structured security findings.
 
 Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/server-auth` Personal Access Token (`caido_…`) exchange, with JSON Schema 2020-12 validated tools, sensitive HTTP header redaction (`CAIDO_REDACT_AUTH_HEADERS=1`), preview-first mutations (`confirm: false` by default), and a hard read-only lock (`CAIDO_READ_ONLY=1`).
@@ -145,3 +148,10 @@ npm test
 ## License
 
 MIT © 2026 [Khoa Phan](https://khoaphan.dev/services/?ref=gh-caido-mcp)
+
+---
+
+## Custom Enterprise MCP & Webhook Engineering
+Need a production-hardened MCP server (OAuth 2.1, tenant scoping, annotation mutation guards, Official Registry `server.json` + Glama Grade-A) or replay-safe Stripe/HubSpot/n8n webhook integration?
+- **48h Fixed Starter Slice:** $145 via 0%-fee [Contra Escrow](https://contra.com/khoa_phan_abmwtndn) (100% async — written spec, tested GitHub PR & 2-min walkthrough)
+- **Portfolio & Services:** [khoaphan.dev/services](https://khoaphan.dev/services/?ref=mcp-readme)
