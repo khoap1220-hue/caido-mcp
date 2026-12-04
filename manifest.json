@@ -1,0 +1,123 @@
+{
+  "manifest_version": "0.3",
+  "name": "caido-mcp",
+  "display_name": "Caido MCP Server",
+  "version": "0.1.2",
+  "description": "Inspect Caido HTTPQL traffic, scopes, projects, filter presets, and security findings via MCP",
+  "author": {
+    "name": "Khoa Phan",
+    "email": "khoa@khoaphan.dev",
+    "url": "https://khoaphan.dev/services/?ref=mcp-registry-caido"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/khoap1220-hue/caido-mcp.git"
+  },
+  "homepage": "https://khoaphan.dev/services/?ref=mcp-registry-caido",
+  "support": "https://github.com/khoap1220-hue/caido-mcp/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "bundle.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/bundle.mjs"
+      ],
+      "env": {
+        "CAIDO_URL": "${user_config.caido_url}",
+        "CAIDO_PAT": "${user_config.caido_pat}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "get_instance_status",
+      "description": "Check Caido instance health, version, readiness, authenticated viewer profile/plan, and total workspace projects."
+    },
+    {
+      "name": "list_projects",
+      "description": "List all Caido workspace projects with their IDs, status, size in bytes, version, and read-only state."
+    },
+    {
+      "name": "select_project",
+      "description": "Switch the active Caido project by ID. Defaults to confirm=false (dry-run preview) before changing workspace state."
+    },
+    {
+      "name": "list_scopes",
+      "description": "List all target scopes configured in the active Caido project, including allowlist and denylist glob patterns."
+    },
+    {
+      "name": "create_scope",
+      "description": "Create a new target scope with allowlist and denylist host/glob rules. Defaults to confirm=false (dry-run preview)."
+    },
+    {
+      "name": "list_filter_presets",
+      "description": "List saved HTTPQL and StreamQL filter presets in Caido with their IDs, names, aliases, and query clauses."
+    },
+    {
+      "name": "list_requests",
+      "description": "Search captured HTTP traffic history in Caido using HTTPQL filters, optional scopeId, cursor pagination, and sort order."
+    },
+    {
+      "name": "get_request",
+      "description": "Fetch a captured HTTP request and its paired response by Caido request ID, with Base64 decoding and sensitive header redaction."
+    },
+    {
+      "name": "list_findings",
+      "description": "List security findings recorded in the active Caido project with cursor pagination, optional reporter filter, and ordering."
+    },
+    {
+      "name": "create_finding",
+      "description": "Attach a structured security finding to a captured Caido request ID. Defaults to confirm=false (dry-run preview)."
+    }
+  ],
+  "prompts": [
+    {
+      "name": "triage-high-severity-findings",
+      "description": "Triage security findings in the active Caido project, inspect redacted HTTP requests/responses, and rank exploitable issues.",
+      "arguments": [
+        "reporter",
+        "limit"
+      ],
+      "text": "Check Caido readiness with get_instance_status, list up to ${arguments.limit} findings (reporter=${arguments.reporter}) via list_findings, inspect linked HTTP traffic with get_request, and produce a prioritized AppSec triage table."
+    },
+    {
+      "name": "hunt-auth-bypass-httpql",
+      "description": "Search captured Caido traffic with targeted HTTPQL filters to uncover broken access control, IDORs, and unauthenticated mutations.",
+      "arguments": [
+        "target_host",
+        "scope_id"
+      ],
+      "text": "Verify scopes with list_scopes, run HTTPQL queries on ${arguments.target_host} (scopeId=${arguments.scope_id}) via list_requests for state-changing requests, inspect payloads via get_request, and preview findings with create_finding (confirm=false)."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  },
+  "user_config": {
+    "caido_url": {
+      "type": "string",
+      "title": "Caido URL",
+      "description": "Base URL of your Caido instance (defaults to http://127.0.0.1:8080)",
+      "default": "http://127.0.0.1:8080",
+      "required": false,
+      "sensitive": false
+    },
+    "caido_pat": {
+      "type": "string",
+      "title": "Caido Personal Access Token",
+      "description": "Caido PAT (caido_...) for automatic device-flow exchange",
+      "required": false,
+      "sensitive": true
+    }
+  }
+}

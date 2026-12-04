@@ -1,7 +1,7 @@
-import type { Tool } from '@modelcontextprotocol/sdk/types.js'
+import type { GetPromptResult, Prompt, Tool } from '@modelcontextprotocol/sdk/types.js'
 
 export const SERVER_NAME = 'caido-mcp'
-export const SERVER_VERSION = '0.1.1'
+export const SERVER_VERSION = '0.1.2'
 
 export const SUPPORTED_PROTOCOL_VERSIONS = [
   '2025-11-25',
@@ -323,4 +323,116 @@ export function getEnabledToolDefinitions(readOnly: boolean): RegisteredToolDefi
   return readOnly
     ? ALL_TOOL_DEFINITIONS.filter((entry) => !entry.writeOperation)
     : [...ALL_TOOL_DEFINITIONS]
+}
+
+export class CaidoPromptError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CaidoPromptError'
+  }
+}
+
+export const CAIDO_PROMPT_DEFINITIONS: readonly Prompt[] = [
+  {
+    name: 'triage-high-severity-findings',
+    description:
+      'Triage security findings in the active Caido project, inspect redacted HTTP requests/responses, and rank exploitable issues.',
+    arguments: [
+      {
+        name: 'reporter',
+        description: 'Optional scanner or reporter filter (for example "caido-mcp" or "passive-scanner").',
+        required: false,
+      },
+      {
+        name: 'limit',
+        description: 'Maximum number of findings to inspect (default: "25").',
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'hunt-auth-bypass-httpql',
+    description:
+      'Search captured Caido traffic with targeted HTTPQL filters to uncover broken access control, IDORs, and unauthenticated mutations.',
+    arguments: [
+      {
+        name: 'target_host',
+        description: 'In-scope hostname or domain pattern (for example "api.staging.example.com").',
+        required: true,
+      },
+      {
+        name: 'scope_id',
+        description: 'Optional Caido scope ID to bound HTTPQL queries.',
+        required: false,
+      },
+    ],
+  },
+]
+
+function normalizePromptArg(rawArgs: Record<string, unknown> | undefined, key: string): string | undefined {
+  const val = rawArgs?.[key]
+  if (typeof val !== 'string') return undefined
+  const trimmed = val.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+export function getCaidoPromptResult(
+  name: string,
+  rawArgs?: Record<string, unknown>,
+): GetPromptResult {
+  if (name === 'triage-high-severity-findings') {
+    const reporter = normalizePromptArg(rawArgs, 'reporter')
+    const limit = normalizePromptArg(rawArgs, 'limit') ?? '25'
+    const reporterClause = reporter ? ` filtered by reporter="${reporter}"` : ' across all reporters'
+    return {
+      description:
+        'AppSec triage workflow over active Caido project findings and captured HTTP request/response pairs.',
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              'Run a structured AppSec finding triage in the active Caido workspace:',
+              '1. Call `get_instance_status` to confirm the active project and readiness.',
+              `2. Call \`list_findings\` with first=${limit}${reporterClause} ordered by CREATED_AT DESC.`,
+              '3. For each distinct finding pattern, call `get_request` on the linked `requestId` to verify concrete HTTP evidence (preserving sensitive header redaction).',
+              '4. Deduplicate noisy scanner alerts and output a prioritized table ranking exploitable severity, root cause, affected endpoint, and remediation.',
+            ].join('\n'),
+          },
+        },
+      ],
+    }
+  }
+
+  if (name === 'hunt-auth-bypass-httpql') {
+    const targetHost = normalizePromptArg(rawArgs, 'target_host')
+    if (!targetHost) {
+      throw new CaidoPromptError(
+        'Missing required argument "target_host" for prompt "hunt-auth-bypass-httpql".',
+      )
+    }
+    const scopeId = normalizePromptArg(rawArgs, 'scope_id')
+    const scopeClause = scopeId ? ` with scopeId="${scopeId}"` : ''
+    return {
+      description: `Targeted HTTPQL broken-access-control hunt against ${targetHost}.`,
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              `Hunt for broken access control and authentication bypasses on "${targetHost}" in Caido:`,
+              '1. Call `list_scopes` and `list_filter_presets` to confirm target boundaries.',
+              `2. Call \`list_requests\`${scopeClause} with HTTPQL \`req.host.cont:"${targetHost}" AND (req.method.eq:"POST" OR req.method.eq:"PUT" OR req.method.eq:"PATCH" OR req.method.eq:"DELETE") AND resp.code.gte:200 AND resp.code.lt:300\`.`,
+              `3. Also query \`req.host.cont:"${targetHost}" AND resp.code.gte:500\` to catch unhandled auth middleware exceptions.`,
+              '4. Inspect candidate traffic via `get_request` and preview confirmed issues using `create_finding` with `confirm=false` before persisting.',
+            ].join('\n'),
+          },
+        },
+      ],
+    }
+  }
+
+  throw new CaidoPromptError(`Unknown prompt "${name}"`)
 }

@@ -167,6 +167,7 @@ describe('Caido MCP Tool JSON Schema 2020-12 & Anthropic API compatibility', () 
       name: string
       description: string
       version: string
+      icons?: Array<{ src: string; mimeType?: string; sizes?: string[] }>
       packages: Array<{
         registryType: string
         identifier: string
@@ -174,15 +175,62 @@ describe('Caido MCP Tool JSON Schema 2020-12 & Anthropic API compatibility', () 
         transport: { type: string }
       }>
     }
+    const mcpbManifest = JSON.parse(readFileSync(resolve(process.cwd(), 'manifest.json'), 'utf8')) as {
+      manifest_version: string
+      version: string
+      icon: string
+      tools: Array<{ name: string; description: string }>
+      prompts: Array<{ name: string; description: string; arguments: string[]; text: string }>
+      compatibility: { platforms: string[]; runtimes: { node: string } }
+      user_config: Record<string, { required?: boolean; sensitive?: boolean }>
+    }
+    const iconBuf = readFileSync(resolve(process.cwd(), 'icon.png'))
 
+    expect(pkg.version).toBe('0.1.2')
     expect(pkg.mcpName).toBe('io.github.khoap1220-hue/caido-mcp')
     expect(manifest.name).toBe(pkg.mcpName)
     expect(manifest.version).toBe(pkg.version)
     expect(manifest.$schema).toContain('static.modelcontextprotocol.io/schemas/')
     expect(manifest.description.length).toBeLessThanOrEqual(100)
+    expect(manifest.icons).toEqual([
+      {
+        src: 'https://raw.githubusercontent.com/khoap1220-hue/caido-mcp/main/icon.png',
+        mimeType: 'image/png',
+        sizes: ['256x256'],
+      },
+    ])
     expect(manifest.packages[0]?.registryType).toBe('mcpb')
-    expect(manifest.packages[0]?.identifier).toContain('github.com/khoap1220-hue/caido-mcp/releases/download/')
+    expect(manifest.packages[0]?.identifier).toBe(
+      `https://github.com/khoap1220-hue/caido-mcp/releases/download/v${pkg.version}/caido-mcp.mcpb`,
+    )
     expect(manifest.packages[0]?.fileSha256).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.packages[0]?.transport.type).toBe('stdio')
+
+    expect(mcpbManifest.manifest_version).toBe('0.3')
+    expect(mcpbManifest.version).toBe(pkg.version)
+    expect(mcpbManifest.icon).toBe('icon.png')
+    expect(mcpbManifest.tools).toEqual(
+      ALL_TOOL_DEFINITIONS.map((d) => ({
+        name: d.tool.name,
+        description: d.tool.description ?? '',
+      })),
+    )
+    expect(mcpbManifest.prompts.map((p) => p.name)).toEqual([
+      'triage-high-severity-findings',
+      'hunt-auth-bypass-httpql',
+    ])
+    expect(mcpbManifest.compatibility).toEqual({
+      platforms: ['darwin', 'win32', 'linux'],
+      runtimes: { node: '>=18.0.0' },
+    })
+    expect(mcpbManifest.user_config.caido_pat?.sensitive).toBe(true)
+    expect(mcpbManifest.user_config.caido_pat?.required).toBe(false)
+
+    expect(iconBuf.byteLength).toBeGreaterThan(2048)
+    expect(iconBuf.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    expect(iconBuf.readUInt32BE(16)).toBe(256)
+    expect(iconBuf.readUInt32BE(20)).toBe(256)
+    expect(iconBuf[24]).toBe(8)
+    expect(iconBuf[25]).toBe(6)
   })
 })

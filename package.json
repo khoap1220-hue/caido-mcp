@@ -1,6 +1,6 @@
 {
   "name": "caido-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "mcpName": "io.github.khoap1220-hue/caido-mcp",
   "description": "Model Context Protocol (MCP) server for Caido — HTTPQL traffic search, scopes, projects, filter presets, and security findings",
   "license": "MIT",
@@ -42,13 +42,15 @@
   },
   "files": [
     "dist",
+    "icon.png",
+    "manifest.json",
     "server.json",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "bundle": "esbuild src/cli.ts --bundle --minify --platform=node --target=node20 --format=esm --banner:js=\"import { createRequire as __mcpbCreateRequire } from 'node:module'; const require = __mcpbCreateRequire(import.meta.url);\" --outfile=dist/bundle.mjs",
+    "bundle": "esbuild src/cli.ts --bundle --splitting --minify --platform=node --target=node20 --format=esm --out-extension:.js=.mjs --banner:js=\"import { createRequire as __mcpbCreateRequire } from 'node:module'; const require = __mcpbCreateRequire(import.meta.url);\" --outdir=dist/mcpb --entry-names=bundle --chunk-names=chunk-[hash]",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests",
     "test": "vitest run",

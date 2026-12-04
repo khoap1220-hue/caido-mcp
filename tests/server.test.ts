@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CaidoClient, type TokenProvider } from '../src/client.js'
 import {
@@ -14,6 +15,7 @@ import {
   redactSecret,
   sanitizeEnvValue,
 } from '../src/config.js'
+import { createCaidoServer, PACKAGE_VERSION, SERVER_VERSION } from '../src/index.js'
 import { dispatchToolCall } from '../src/tools.js'
 import { decodeAndSanitizeHttpRaw } from '../src/types.js'
 
@@ -878,5 +880,91 @@ describe('Caido MCP Server — Config, DLP Redaction, GraphQL Contract, Safety G
     })
     expect(unexpandedEnv.tools).toHaveLength(10)
     expect(unexpandedEnv.rpcMs).toBeLessThan(100)
+  })
+
+  it('serves MCP slash-prompts (prompts/list + prompts/get + validation) over both InMemory and stdio', async () => {
+    expect(SERVER_VERSION).toBe('0.1.2')
+    expect(PACKAGE_VERSION).toBe('0.1.2')
+
+    const server = createCaidoServer({
+      config: loadConfigFromEnv(
+        {
+          CAIDO_URL: '${user_config.caido_url}',
+          CAIDO_PAT: '${user_config.caido_pat}',
+        },
+        { allowMissingAuth: true },
+      ),
+    })
+    const memClient = new Client({ name: 'caido-prompt-test', version: '0.1.2' })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(serverTransport), memClient.connect(clientTransport)])
+
+    try {
+      const listedPrompts = await memClient.listPrompts()
+      expect(listedPrompts.prompts.map((p) => p.name)).toEqual([
+        'triage-high-severity-findings',
+        'hunt-auth-bypass-httpql',
+      ])
+
+      const triagePrompt = await memClient.getPrompt({
+        name: 'triage-high-severity-findings',
+        arguments: { reporter: 'caido-mcp', limit: '15' },
+      })
+      const triageText =
+        triagePrompt.messages[0]?.content.type === 'text' ? triagePrompt.messages[0].content.text : ''
+      expect(triageText).toContain('list_findings')
+      expect(triageText).toContain('reporter="caido-mcp"')
+
+      const huntPrompt = await memClient.getPrompt({
+        name: 'hunt-auth-bypass-httpql',
+        arguments: { target_host: 'api.acme-saas.example', scope_id: 'scope_01' },
+      })
+      const huntText =
+        huntPrompt.messages[0]?.content.type === 'text' ? huntPrompt.messages[0].content.text : ''
+      expect(huntText).toContain('api.acme-saas.example')
+      expect(huntText).toContain('scope_01')
+
+      await expect(
+        memClient.getPrompt({
+          name: 'hunt-auth-bypass-httpql',
+          arguments: {},
+        }),
+      ).rejects.toThrow(/target_host/i)
+
+      await expect(
+        memClient.getPrompt({
+          name: 'non-existent-prompt',
+          arguments: {},
+        }),
+      ).rejects.toThrow(/Unknown prompt/i)
+    } finally {
+      await memClient.close()
+      await server.close()
+    }
+
+    const cliEntry = resolve(process.cwd(), 'dist', 'cli.js')
+    const stdioTransport = new StdioClientTransport({
+      command: process.execPath,
+      args: [cliEntry],
+      env: {
+        ...(process.env as Record<string, string>),
+        CAIDO_URL: '${user_config.caido_url}',
+        CAIDO_PAT: '${user_config.caido_pat}',
+      },
+      stderr: 'pipe',
+    })
+    const stdioClient = new Client({ name: 'caido-stdio-prompt-test', version: '0.1.2' })
+    await stdioClient.connect(stdioTransport)
+    try {
+      const stdioPrompts = await stdioClient.listPrompts()
+      expect(stdioPrompts.prompts.map((p) => p.name)).toEqual([
+        'triage-high-severity-findings',
+        'hunt-auth-bypass-httpql',
+      ])
+      const stdioTriage = await stdioClient.getPrompt({ name: 'triage-high-severity-findings' })
+      expect(stdioTriage.messages).toHaveLength(1)
+    } finally {
+      await stdioClient.close()
+    }
   })
 })

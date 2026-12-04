@@ -3,17 +3,26 @@
   "name": "io.github.khoap1220-hue/caido-mcp",
   "title": "Caido HTTPQL & Findings MCP Server",
   "description": "Inspect Caido HTTPQL traffic, scopes, projects, filter presets, and security findings via MCP.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "websiteUrl": "https://khoaphan.dev/services/?ref=mcp-registry-caido",
   "repository": {
     "url": "https://github.com/khoap1220-hue/caido-mcp",
     "source": "github"
   },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/khoap1220-hue/caido-mcp/main/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "256x256"
+      ]
+    }
+  ],
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/khoap1220-hue/caido-mcp/releases/download/v0.1.1/caido-mcp.mcpb",
-      "fileSha256": "07d570246d81faf78b8b964231d23948f91ddbee50ed99be8ee8e0557ca2600b",
+      "identifier": "https://github.com/khoap1220-hue/caido-mcp/releases/download/v0.1.2/caido-mcp.mcpb",
+      "fileSha256": "490d7c8db93eb6392fd1651e711a9159fbbb46f42f01506eb02a239ec150727c",
       "transport": {
         "type": "stdio"
       },
