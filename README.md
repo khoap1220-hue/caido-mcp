@@ -56,7 +56,7 @@ Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/se
 
 ## 1-Click Install & Client Configuration
 
-> **1-Click Claude Desktop Bundle (`.mcpb`):** Download [`caido-mcp.mcpb`](https://github.com/khoap1220-hue/caido-mcp/releases/download/v0.1.0/caido-mcp.mcpb) and double-click to install in Claude Desktop, or use zero-install `npx` below.
+> **1-Click Claude Desktop Bundle (`.mcpb`):** Download [`caido-mcp.mcpb`](https://github.com/khoap1220-hue/caido-mcp/releases/latest/download/caido-mcp.mcpb) and double-click to install in Claude Desktop, or use zero-install `npx` below.
 
 ### Claude Desktop (`claude_desktop_config.json`)
 
@@ -65,7 +65,7 @@ Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/se
   "mcpServers": {
     "caido": {
       "command": "npx",
-      "args": ["-y", "github:khoap1220-hue/caido-mcp"],
+      "args": ["-y", "https://github.com/khoap1220-hue/caido-mcp/releases/latest/download/khoaphan1220-caido-mcp-0.1.2.tgz"],
       "env": {
         "CAIDO_URL": "http://127.0.0.1:8080",
         "CAIDO_PAT": "caido_your_pat_here"
@@ -82,7 +82,7 @@ Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/se
   "mcpServers": {
     "caido": {
       "command": "npx",
-      "args": ["-y", "github:khoap1220-hue/caido-mcp"],
+      "args": ["-y", "https://github.com/khoap1220-hue/caido-mcp/releases/latest/download/khoaphan1220-caido-mcp-0.1.2.tgz"],
       "env": {
         "CAIDO_URL": "http://127.0.0.1:8080",
         "CAIDO_PAT": "caido_your_pat_here"
@@ -100,7 +100,7 @@ Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/se
     "caido": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "github:khoap1220-hue/caido-mcp"],
+      "args": ["-y", "https://github.com/khoap1220-hue/caido-mcp/releases/latest/download/khoaphan1220-caido-mcp-0.1.2.tgz"],
       "env": {
         "CAIDO_URL": "http://127.0.0.1:8080",
         "CAIDO_PAT": "caido_your_pat_here"
@@ -117,7 +117,7 @@ Built on the official `@modelcontextprotocol/sdk` stdio transport and `@caido/se
   "mcpServers": {
     "caido": {
       "command": "npx",
-      "args": ["-y", "github:khoap1220-hue/caido-mcp"],
+      "args": ["-y", "https://github.com/khoap1220-hue/caido-mcp/releases/latest/download/khoaphan1220-caido-mcp-0.1.2.tgz"],
       "env": {
         "CAIDO_URL": "http://127.0.0.1:8080",
         "CAIDO_PAT": "caido_your_pat_here"
