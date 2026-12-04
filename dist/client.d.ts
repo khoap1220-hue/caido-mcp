@@ -50,6 +50,7 @@ export declare class CaidoClient {
     private readonly fetchFn;
     private readonly tokenProvider;
     constructor(config: CaidoConfig, options?: CaidoClientOptions);
+    assertConfigured(): void;
     private sanitizeMessage;
     getHealth(): Promise<CaidoHealth>;
     getViewer(): Promise<CaidoViewer>;

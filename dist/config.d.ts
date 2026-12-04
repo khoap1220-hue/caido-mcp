@@ -19,8 +19,13 @@ export interface CaidoConfig {
     timeoutMs: number;
 }
 export declare const DEFAULT_CAIDO_URL = "http://127.0.0.1:8080";
+export interface LoadCaidoConfigOptions {
+    allowMissingAuth?: boolean;
+}
+export declare function isUnexpandedTemplate(rawValue: string): boolean;
+export declare function sanitizeEnvValue(rawValue: string | undefined): string | undefined;
 export declare function redactSecret(rawSecret: string): string;
 export declare function normalizeBaseUrl(rawUrl: string | undefined): string;
 export declare function normalizeSecretToken(rawToken: string | undefined, envName: string): string | undefined;
 export declare function parseBooleanFlag(rawValue: string | undefined, defaultValue: boolean): boolean;
-export declare function loadConfigFromEnv(env?: NodeJS.ProcessEnv): CaidoConfig;
+export declare function loadConfigFromEnv(env?: NodeJS.ProcessEnv, options?: LoadCaidoConfigOptions): CaidoConfig;

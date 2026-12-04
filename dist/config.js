@@ -1,6 +1,19 @@
 const TRUTHY_FLAGS = new Set(['1', 'true', 'yes', 'on']);
 const FALSY_FLAGS = new Set(['0', 'false', 'no', 'off']);
+const UNEXPANDED_TEMPLATE_REGEX = /^\$\{.*\}$/;
 export const DEFAULT_CAIDO_URL = 'http://127.0.0.1:8080';
+export function isUnexpandedTemplate(rawValue) {
+    const trimmed = rawValue.trim();
+    return UNEXPANDED_TEMPLATE_REGEX.test(trimmed) || trimmed.includes('${user_config.');
+}
+export function sanitizeEnvValue(rawValue) {
+    if (rawValue === undefined)
+        return undefined;
+    const trimmed = rawValue.trim();
+    if (!trimmed || isUnexpandedTemplate(trimmed))
+        return undefined;
+    return trimmed;
+}
 export function redactSecret(rawSecret) {
     const trimmed = rawSecret.trim();
     if (trimmed.length <= 10)
@@ -8,7 +21,7 @@ export function redactSecret(rawSecret) {
     return `${trimmed.slice(0, 7)}...[REDACTED]`;
 }
 export function normalizeBaseUrl(rawUrl) {
-    const candidate = (rawUrl ?? '').trim() || DEFAULT_CAIDO_URL;
+    const candidate = sanitizeEnvValue(rawUrl) ?? DEFAULT_CAIDO_URL;
     let parsed;
     try {
         parsed = new URL(candidate);
@@ -32,7 +45,7 @@ export function normalizeSecretToken(rawToken, envName) {
     if (rawToken === undefined)
         return undefined;
     const stripped = rawToken.trim().replace(/^Bearer\s+/i, '').trim();
-    if (!stripped)
+    if (!stripped || isUnexpandedTemplate(stripped))
         return undefined;
     if (/\s/.test(stripped)) {
         throw new Error(`${envName} must not contain whitespace characters`);
@@ -40,43 +53,46 @@ export function normalizeSecretToken(rawToken, envName) {
     return stripped;
 }
 export function parseBooleanFlag(rawValue, defaultValue) {
-    if (rawValue === undefined || rawValue.trim() === '')
+    const cleaned = sanitizeEnvValue(rawValue);
+    if (cleaned === undefined)
         return defaultValue;
-    const normalized = rawValue.trim().toLowerCase();
+    const normalized = cleaned.toLowerCase();
     if (TRUTHY_FLAGS.has(normalized))
         return true;
     if (FALSY_FLAGS.has(normalized))
         return false;
     throw new Error(`Invalid boolean flag value "${rawValue}": expected 1/0 or true/false`);
 }
-export function loadConfigFromEnv(env = process.env) {
+export function loadConfigFromEnv(env = process.env, options = {}) {
     const baseUrl = normalizeBaseUrl(env.CAIDO_URL);
     const pat = normalizeSecretToken(env.CAIDO_PAT, 'CAIDO_PAT');
     const accessToken = normalizeSecretToken(env.CAIDO_ACCESS_TOKEN, 'CAIDO_ACCESS_TOKEN') ??
         normalizeSecretToken(env.CAIDO_API_TOKEN, 'CAIDO_API_TOKEN');
     const allowUnauthenticated = parseBooleanFlag(env.CAIDO_ALLOW_NO_AUTH, false);
-    if (!pat && !accessToken && !allowUnauthenticated) {
+    if (!pat && !accessToken && !allowUnauthenticated && !options.allowMissingAuth) {
         throw new Error('Authentication required: set CAIDO_PAT (Personal Access Token, caido_...) or CAIDO_ACCESS_TOKEN (Bearer token), or set CAIDO_ALLOW_NO_AUTH=1 for local --no-auth instances.');
     }
     const readOnly = parseBooleanFlag(env.CAIDO_READ_ONLY, false);
     const redactAuthHeaders = parseBooleanFlag(env.CAIDO_REDACT_AUTH_HEADERS, true);
     let maxRawBytes = 8_192;
-    if (env.CAIDO_MAX_RAW_BYTES !== undefined && env.CAIDO_MAX_RAW_BYTES.trim() !== '') {
-        const parsedMax = Number(env.CAIDO_MAX_RAW_BYTES);
+    const cleanedMaxBytes = sanitizeEnvValue(env.CAIDO_MAX_RAW_BYTES);
+    if (cleanedMaxBytes !== undefined) {
+        const parsedMax = Number(cleanedMaxBytes);
         if (!Number.isInteger(parsedMax) || parsedMax < 256 || parsedMax > 262_144) {
             throw new Error('CAIDO_MAX_RAW_BYTES must be an integer between 256 and 262144');
         }
         maxRawBytes = parsedMax;
     }
     let timeoutMs = 15_000;
-    if (env.CAIDO_TIMEOUT_MS !== undefined && env.CAIDO_TIMEOUT_MS.trim() !== '') {
-        const parsedTimeout = Number(env.CAIDO_TIMEOUT_MS);
+    const cleanedTimeout = sanitizeEnvValue(env.CAIDO_TIMEOUT_MS);
+    if (cleanedTimeout !== undefined) {
+        const parsedTimeout = Number(cleanedTimeout);
         if (!Number.isInteger(parsedTimeout) || parsedTimeout < 1_000 || parsedTimeout > 120_000) {
             throw new Error('CAIDO_TIMEOUT_MS must be an integer between 1000 and 120000');
         }
         timeoutMs = parsedTimeout;
     }
-    const tokenCachePath = env.CAIDO_TOKEN_CACHE_PATH?.trim() || undefined;
+    const tokenCachePath = sanitizeEnvValue(env.CAIDO_TOKEN_CACHE_PATH);
     return {
         baseUrl,
         pat,

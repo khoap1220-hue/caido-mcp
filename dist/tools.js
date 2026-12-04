@@ -367,6 +367,7 @@ export async function dispatchToolCall(client, readOnly, toolName, rawArgs) {
         return errorResult(`Tool "${toolName}" is disabled because CAIDO_READ_ONLY is enabled. Unset CAIDO_READ_ONLY or set CAIDO_READ_ONLY=0 to permit write operations.`);
     }
     try {
+        client.assertConfigured();
         switch (toolName) {
             case 'get_instance_status': {
                 emptyArgsSchema.parse(args);

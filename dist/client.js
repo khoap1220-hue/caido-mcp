@@ -150,6 +150,11 @@ export class CaidoClient {
         this.fetchFn = options?.fetchFn ?? globalThis.fetch;
         this.tokenProvider = options?.tokenProvider ?? new DefaultCaidoTokenProvider(config, this.fetchFn);
     }
+    assertConfigured() {
+        if (!this.config.pat && !this.config.accessToken && !this.config.allowUnauthenticated) {
+            throw new CaidoApiError('Configuration required: set CAIDO_PAT or CAIDO_ACCESS_TOKEN in your MCP client config (or set CAIDO_ALLOW_NO_AUTH=1 for local --no-auth instances).', { statusCode: 401, code: 'CONFIG_REQUIRED' });
+        }
+    }
     sanitizeMessage(message) {
         let output = message;
         for (const secret of [this.config.pat, this.config.accessToken]) {
@@ -432,6 +437,7 @@ export class CaidoClient {
         return payload.data;
     }
     async rawFetch(url, init) {
+        this.assertConfigured();
         try {
             return await this.fetchFn(url, {
                 ...init,

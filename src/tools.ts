@@ -410,6 +410,7 @@ export async function dispatchToolCall(
   }
 
   try {
+    client.assertConfigured()
     switch (toolName) {
       case 'get_instance_status': {
         emptyArgsSchema.parse(args)

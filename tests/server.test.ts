@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
@@ -5,7 +6,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CaidoClient, type TokenProvider } from '../src/client.js'
-import { loadConfigFromEnv, normalizeBaseUrl, normalizeSecretToken, redactSecret } from '../src/config.js'
+import {
+  isUnexpandedTemplate,
+  loadConfigFromEnv,
+  normalizeBaseUrl,
+  normalizeSecretToken,
+  redactSecret,
+  sanitizeEnvValue,
+} from '../src/config.js'
 import { dispatchToolCall } from '../src/tools.js'
 import { decodeAndSanitizeHttpRaw } from '../src/types.js'
 
@@ -747,5 +755,128 @@ describe('Caido MCP Server — Config, DLP Redaction, GraphQL Contract, Safety G
     } finally {
       await roClient.close()
     }
+  })
+
+  it('sanitizes unexpanded ${user_config.*} templates and completes 0-env stdio tools/list in <100ms', async () => {
+    expect(isUnexpandedTemplate('${user_config.caido_url}')).toBe(true)
+    expect(isUnexpandedTemplate('${CAIDO_URL}')).toBe(true)
+    expect(sanitizeEnvValue('${user_config.caido_pat}')).toBeUndefined()
+    expect(normalizeBaseUrl('${user_config.caido_url}')).toBe('http://127.0.0.1:8080')
+    expect(normalizeSecretToken('${user_config.caido_pat}', 'CAIDO_PAT')).toBeUndefined()
+
+    const lazyCfg = loadConfigFromEnv(
+      {
+        CAIDO_URL: '${user_config.caido_url}',
+        CAIDO_PAT: '${user_config.caido_pat}',
+        CAIDO_ACCESS_TOKEN: '${user_config.caido_access_token}',
+        CAIDO_READ_ONLY: '${user_config.caido_read_only}',
+      },
+      { allowMissingAuth: true },
+    )
+    expect(lazyCfg.baseUrl).toBe('http://127.0.0.1:8080')
+    expect(lazyCfg.pat).toBeUndefined()
+    expect(lazyCfg.accessToken).toBeUndefined()
+
+    const lazyClient = new CaidoClient(lazyCfg)
+    const lazyErr = await dispatchToolCall(lazyClient, false, 'list_projects', {})
+    expect(lazyErr.isError).toBe(true)
+    expect(lazyErr.content[0]?.type === 'text' && lazyErr.content[0].text).toContain(
+      'Configuration required: set CAIDO_PAT or CAIDO_ACCESS_TOKEN',
+    )
+
+    const cliEntry = resolve(process.cwd(), 'dist', 'cli.js')
+    expect(existsSync(cliEntry)).toBe(true)
+
+    async function probeStdioToolsList(extraEnv: Record<string, string>): Promise<{ tools: string[]; rpcMs: number }> {
+      const cleanEnv: Record<string, string> = {}
+      for (const key of ['PATH', 'Path', 'SystemRoot', 'HOME', 'USERPROFILE', 'TMP', 'TEMP']) {
+        const val = process.env[key]
+        if (val !== undefined) cleanEnv[key] = val
+      }
+
+      const child = spawn(process.execPath, [cliEntry], {
+        env: { ...cleanEnv, ...extraEnv },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+
+      return await new Promise((resolveProbe, rejectProbe) => {
+        let stdoutBuf = ''
+        let stderrBuf = ''
+        let rpcStartMs = 0
+
+        const timer = setTimeout(() => {
+          child.kill()
+          rejectProbe(new Error(`Timed out waiting for stdio tools/list: ${stderrBuf}`))
+        }, 5000)
+
+        child.stderr.on('data', (chunk: Buffer) => {
+          stderrBuf += chunk.toString('utf8')
+        })
+
+        child.on('error', (err) => {
+          clearTimeout(timer)
+          rejectProbe(err)
+        })
+
+        child.on('exit', (code) => {
+          if (code !== null && code !== 0) {
+            clearTimeout(timer)
+            rejectProbe(new Error(`CLI exited with ${code}: ${stderrBuf}`))
+          }
+        })
+
+        child.stdout.on('data', (chunk: Buffer) => {
+          stdoutBuf += chunk.toString('utf8')
+          const lines = stdoutBuf.split('\n')
+          stdoutBuf = lines.pop() ?? ''
+
+          for (const line of lines) {
+            const trimmed = line.trim()
+            if (!trimmed) continue
+            const msg = JSON.parse(trimmed) as { id?: number; result?: { tools?: Array<{ name: string }> } }
+            if (msg.id === 0) {
+              rpcStartMs = performance.now()
+              child.stdin.write(
+                `${JSON.stringify({
+                  jsonrpc: '2.0',
+                  id: 1,
+                  method: 'initialize',
+                  params: {
+                    protocolVersion: '2024-11-05',
+                    capabilities: {},
+                    clientInfo: { name: 'zero-env-probe', version: '0.1.1' },
+                  },
+                })}\n` +
+                  `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n` +
+                  `${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })}\n`,
+              )
+            } else if (msg.id === 2) {
+              const rpcMs = performance.now() - rpcStartMs
+              clearTimeout(timer)
+              child.stdin.end()
+              child.kill()
+              resolveProbe({
+                tools: (msg.result?.tools ?? []).map((t) => t.name),
+                rpcMs,
+              })
+              return
+            }
+          }
+        })
+
+        child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'ping' })}\n`)
+      })
+    }
+
+    const zeroEnv = await probeStdioToolsList({})
+    expect(zeroEnv.tools).toHaveLength(10)
+    expect(zeroEnv.rpcMs).toBeLessThan(100)
+
+    const unexpandedEnv = await probeStdioToolsList({
+      CAIDO_URL: '${user_config.caido_url}',
+      CAIDO_PAT: '${user_config.caido_pat}',
+    })
+    expect(unexpandedEnv.tools).toHaveLength(10)
+    expect(unexpandedEnv.rpcMs).toBeLessThan(100)
   })
 })

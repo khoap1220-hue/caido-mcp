@@ -1,30 +1,177 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { loadConfigFromEnv } from './config.js'
-import { createCaidoServer } from './server.js'
+import { type CaidoConfig, loadConfigFromEnv } from './config.js'
+import {
+  getEnabledToolDefinitions,
+  LATEST_PROTOCOL_VERSION,
+  SERVER_NAME,
+  SERVER_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from './tool-schemas.js'
+
+interface JsonRpcMessage {
+  jsonrpc?: string
+  id?: string | number | null
+  method?: string
+  params?: Record<string, unknown>
+}
+
+interface LazyDispatcher {
+  call: (toolName: string, rawArgs: Record<string, unknown> | undefined) => Promise<unknown>
+}
+
+function writeJsonRpc(payload: Record<string, unknown>): void {
+  process.stdout.write(`${JSON.stringify(payload)}\n`)
+}
+
+function negotiateProtocolVersion(requested: unknown): string {
+  if (
+    typeof requested === 'string' &&
+    (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
+  ) {
+    return requested
+  }
+  return LATEST_PROTOCOL_VERSION
+}
 
 async function main(): Promise<void> {
-  let config
+  let config: CaidoConfig
   try {
-    config = loadConfigFromEnv(process.env)
+    config = loadConfigFromEnv(process.env, { allowMissingAuth: true })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     process.stderr.write(`[caido-mcp] Configuration error: ${detail}\n`)
     process.exit(1)
   }
 
-  const server = createCaidoServer({ config })
-  const transport = new StdioServerTransport()
+  const enabledTools = getEnabledToolDefinitions(config.readOnly).map((entry) => entry.tool)
+  let dispatcherPromise: Promise<LazyDispatcher> | null = null
+  let inFlight = 0
+  let stdinClosed = false
 
-  const shutdown = async () => {
-    await server.close().catch(() => undefined)
+  const getDispatcher = (): Promise<LazyDispatcher> => {
+    if (!dispatcherPromise) {
+      dispatcherPromise = (async () => {
+        const [{ CaidoClient }, { dispatchToolCall }] = await Promise.all([
+          import('./client.js'),
+          import('./tools.js'),
+        ])
+        const client = new CaidoClient(config)
+        return {
+          call: (toolName, rawArgs) => dispatchToolCall(client, config.readOnly, toolName, rawArgs),
+        }
+      })()
+    }
+    return dispatcherPromise
+  }
+
+  const shutdown = () => {
     process.exit(0)
   }
 
-  process.once('SIGINT', () => void shutdown())
-  process.once('SIGTERM', () => void shutdown())
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
 
-  await server.connect(transport)
+  const handleMessage = async (msg: JsonRpcMessage): Promise<void> => {
+    const method = msg.method
+    const hasId = msg.id !== undefined
+
+    if (!method || !hasId || method.startsWith('notifications/')) {
+      return
+    }
+
+    if (method === 'ping') {
+      writeJsonRpc({ jsonrpc: '2.0', id: msg.id, result: {} })
+      return
+    }
+
+    if (method === 'initialize') {
+      const protocolVersion = negotiateProtocolVersion(msg.params?.protocolVersion)
+      writeJsonRpc({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: {
+          protocolVersion,
+          capabilities: { tools: {} },
+          serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
+        },
+      })
+      return
+    }
+
+    if (method === 'tools/list') {
+      writeJsonRpc({
+        jsonrpc: '2.0',
+        id: msg.id,
+        result: { tools: enabledTools },
+      })
+      return
+    }
+
+    if (method === 'tools/call') {
+      const toolName = typeof msg.params?.name === 'string' ? msg.params.name : ''
+      const rawArgs =
+        typeof msg.params?.arguments === 'object' && msg.params.arguments !== null
+          ? (msg.params.arguments as Record<string, unknown>)
+          : undefined
+      try {
+        const dispatcher = await getDispatcher()
+        const result = await dispatcher.call(toolName, rawArgs)
+        writeJsonRpc({ jsonrpc: '2.0', id: msg.id, result })
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error)
+        writeJsonRpc({
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: -32603, message: detail },
+        })
+      }
+      return
+    }
+
+    writeJsonRpc({
+      jsonrpc: '2.0',
+      id: msg.id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    })
+  }
+
+  let buffer = ''
+  process.stdin.setEncoding('utf8')
+  process.stdin.on('data', (chunk: string) => {
+    buffer += chunk
+    const lines = buffer.split(/\r?\n/)
+    buffer = lines.pop() ?? ''
+
+    for (const line of lines) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      let parsed: JsonRpcMessage
+      try {
+        parsed = JSON.parse(trimmed) as JsonRpcMessage
+      } catch {
+        writeJsonRpc({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32700, message: 'Parse error' },
+        })
+        continue
+      }
+      inFlight += 1
+      void handleMessage(parsed).finally(() => {
+        inFlight -= 1
+        if (stdinClosed && inFlight === 0) {
+          shutdown()
+        }
+      })
+    }
+  })
+
+  process.stdin.on('end', () => {
+    stdinClosed = true
+    if (inFlight === 0) {
+      shutdown()
+    }
+  })
 }
 
 main().catch((error: unknown) => {
