@@ -1,0 +1,40 @@
+# Smithery configuration file: https://smithery.ai/docs/config#smitheryyaml
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      caidoUrl:
+        type: string
+        default: http://127.0.0.1:8080
+        description: Base URL of your local or remote Caido instance.
+      caidoPat:
+        type: string
+        description: Caido Personal Access Token (caido_...) exchanged automatically via @caido/server-auth.
+      caidoAccessToken:
+        type: string
+        description: Optional static/session Caido Bearer access token (alternative to caidoPat).
+      caidoReadOnly:
+        type: boolean
+        default: false
+        description: When true, hides and blocks all mutating Caido tools.
+    required: []
+  commandFunction: |-
+    (config) => {
+      const env = {
+        CAIDO_URL: (config && config.caidoUrl) || 'http://127.0.0.1:8080',
+        CAIDO_REDACT_AUTH_HEADERS: '1'
+      };
+      if (config && config.caidoPat) env.CAIDO_PAT = config.caidoPat;
+      if (config && config.caidoAccessToken) env.CAIDO_ACCESS_TOKEN = config.caidoAccessToken;
+      if (!env.CAIDO_PAT && !env.CAIDO_ACCESS_TOKEN) env.CAIDO_ALLOW_NO_AUTH = '1';
+      if (config && config.caidoReadOnly) env.CAIDO_READ_ONLY = '1';
+      return {
+        command: 'npx',
+        args: ['-y', '@khoaphan1220/caido-mcp'],
+        env
+      };
+    }
+  exampleConfig:
+    caidoUrl: http://127.0.0.1:8080
+    caidoReadOnly: false
